@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Optik Okuyucu" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Optik Okuyucu</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-active: #1d4ed8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --wrong: #ef4444;
+      --blank: #f59e0b;
+      --multi: #c084fc;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+    .screen {
+      display: none; flex-direction: column; height: 100dvh; width: 100%;
+    }
+    .screen.active { display: flex; }
+
+    /* Home Screen */
+    header {
+      padding: calc(env(safe-area-inset-top) + 14px) 16px 14px;
+      background: var(--surface);
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .badge-count {
+      font-size: 13px; color: var(--muted);
+      background: rgba(255,255,255,0.08); padding: 4px 10px; border-radius: 999px;
+    }
+    .content {
+      flex: 1; overflow-y: auto; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .key-card {
+      background: var(--surface);
+      border: 2px solid transparent;
+      border-radius: 14px; padding: 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    .key-card.selected {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.18);
+    }
+    .key-meta { display: flex; flex-direction: column; gap: 4px; }
+    .key-name { font-weight: 600; font-size: 15px; }
+    .key-sub { font-size: 12px; color: var(--muted); }
+    .icon-btn {
+      background: rgba(255,255,255,0.08); border: none; color: #fca5a5;
+      width: 36px; height: 36px; border-radius: 10px; font-size: 16px;
+      cursor: pointer;
+    }
+    .empty-state {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      text-align: center; color: var(--muted); padding: 24px; line-height: 1.5;
+    }
+    .footer-actions {
+      padding: 12px 16px calc(env(safe-area-inset-bottom) + 14px);
+      background: var(--surface);
+      border-top: 1px solid rgba(255,255,255,0.08);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .btn {
+      border: none; border-radius: 12px; padding: 15px 16px;
+      font-size: 16px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: rgba(255,255,255,0.1); color: #fff; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .toast {
+      position: fixed; bottom: 96px; left: 16px; right: 16px;
+      background: #020617; color: #fff; padding: 12px 14px;
+      border-radius: 10px; font-size: 14px; text-align: center;
+      border: 1px solid rgba(255,255,255,0.15);
+      display: none; z-index: 50;
+    }
+
+    /* Live Camera Screen */
+    .cam-topbar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+      padding: calc(env(safe-area-inset-top) + 10px) 12px 10px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.88), rgba(0,0,0,0.15));
+      display: flex; align-items: center; gap: 10px;
+    }
+    .cam-back {
+      background: rgba(0,0,0,0.55); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px; padding: 8px 12px; font-size: 14px; font-weight: 600;
+    }
+    .cam-select {
+      flex: 1; background: rgba(0,0,0,0.6); color: #fff;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 10px;
+      padding: 8px 10px; font-size: 14px;
+    }
+    .cam-stage {
+      position: relative; flex: 1; background: #000; overflow: hidden;
+    }
+    #cameraVideo {
+      width: 100%; height: 100%; object-fit: cover;
+    }
+    .guide-frame {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 86%; height: 58%;
+      border: 2px solid rgba(74, 222, 128, 0.85);
+      border-radius: 14px; pointer-events: none;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.22);
+    }
+    .cam-status {
+      position: absolute; bottom: calc(env(safe-area-inset-bottom) + 22px);
+      left: 16px; right: 16px; z-index: 15;
+      background: rgba(0,0,0,0.75); color: #fff;
+      padding: 12px 14px; border-radius: 12px;
+      text-align: center; font-size: 14px;
+    }
+
+    /* Result Overlay (RAM-only, cleared on Sıradaki) */
+    .result-overlay {
+      position: absolute; inset: 0; z-index: 30;
+      background: rgba(2, 6, 23, 0.94);
+      padding: calc(env(safe-area-inset-top) + 60px) 14px calc(env(safe-area-inset-bottom) + 16px);
+      display: none; flex-direction: column; gap: 12px;
+    }
+    .result-overlay.visible { display: flex; }
+    .stats-bar {
+      background: var(--surface); border-radius: 14px; padding: 12px 8px;
+      display: grid; grid-template-columns: repeat(5, 1fr); text-align: center;
+    }
+    .stat-val { font-size: 20px; font-weight: 800; }
+    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .result-img-wrap {
+      flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+      background: #000; border-radius: 12px; overflow: hidden;
+    }
+    #resultImg { max-width: 100%; max-height: 100%; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <!-- ANA EKRAN: 6 Cevap Anahtarı Yönetimi -->
+  <section id="homeScreen" class="screen active">
+    <header>
+      <h1>Optik Okuyucu</h1>
+      <span id="slotCounter" class="badge-count">0 / 6 Anahtar</span>
+    </header>
+    <div id="keyList" class="content"></div>
+    <div class="footer-actions">
+      <input id="keyFileInput" type="file" accept="image/*" style="display:none" />
+      <button id="addKeyBtn" class="btn btn-secondary">+ Cevap Anahtarı Yükle</button>
+      <button id="startLiveBtn" class="btn btn-primary" disabled>Canlı Değerlendirmeye Başla</button>
+    </div>
+  </section>
+
+  <!-- CANLI KAMERA EKRANI: Kayıt Yok, Fotoğraf Çekme Yok, Sıradaki ile Temizlenir -->
+  <section id="liveScreen" class="screen">
+    <div class="cam-stage">
+      <div class="cam-topbar">
+        <button id="backBtn" class="cam-back">← Geri</button>
+        <select id="liveKeySelect" class="cam-select"></select>
+      </div>
+      <video id="cameraVideo" autoplay playsinline muted></video>
+      <div id="guideFrame" class="guide-frame"></div>
+      <div id="camStatus" class="cam-status">Optik formu çerçeve içine getirin — otomatik okunuyor (kayıt yapılmaz)</div>
+
+      <div id="resultOverlay" class="result-overlay">
+        <div class="stats-bar">
+          <div><div id="stCorrect" class="stat-val" style="color:var(--ok)">0</div><div class="stat-lbl">Doğru</div></div>
+          <div><div id="stWrong" class="stat-val" style="color:var(--wrong)">0</div><div class="stat-lbl">Yanlış</div></div>
+          <div><div id="stBlank" class="stat-val" style="color:var(--blank)">0</div><div class="stat-lbl">Boş</div></div>
+          <div><div id="stMulti" class="stat-val" style="color:var(--multi)">0</div><div class="stat-lbl">Çift</div></div>
+          <div><div id="stScore" class="stat-val" style="color:var(--accent)">%0</div><div class="stat-lbl">Puan</div></div>
+        </div>
+        <div class="result-img-wrap">
+          <img id="resultImg" alt="Anlık değerlendirme önizlemesi" />
+        </div>
+        <button id="nextStudentBtn" class="btn btn-primary">Sıradaki →</button>
+      </div>
+    </div>
+  </section>
+
+  <canvas id="captureCanvas" style="display:none"></canvas>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const MAX_KEYS = 6;
+    const STORAGE_KEYS = "optik_saved_answer_keys_v1";
+    const STORAGE_SELECTED = "optik_selected_key_id_v1";
+
+    let savedKeys = [];
+    let selectedKeyId = null;
+    let mediaStream = null;
+    let scanTimer = null;
+    let isAnalyzing = false;
+    let isResultLocked = false;
+
+    const homeScreen = document.getElementById("homeScreen");
+    const liveScreen = document.getElementById("liveScreen");
+    const keyList = document.getElementById("keyList");
+    const slotCounter = document.getElementById("slotCounter");
+    const addKeyBtn = document.getElementById("addKeyBtn");
+    const keyFileInput = document.getElementById("keyFileInput");
+    const startLiveBtn = document.getElementById("startLiveBtn");
+    const backBtn = document.getElementById("backBtn");
+    const liveKeySelect = document.getElementById("liveKeySelect");
+    const cameraVideo = document.getElementById("cameraVideo");
+    const captureCanvas = document.getElementById("captureCanvas");
+    const guideFrame = document.getElementById("guideFrame");
+    const camStatus = document.getElementById("camStatus");
+    const resultOverlay = document.getElementById("resultOverlay");
+    const resultImg = document.getElementById("resultImg");
+    const nextStudentBtn = document.getElementById("nextStudentBtn");
+    const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.style.display = "block";
+      clearTimeout(toastEl._t);
+      toastEl._t = setTimeout(() => { toastEl.style.display = "none"; }, 3200);
+    }
+
+    function loadStorage() {
+      try {
+        savedKeys = JSON.parse(localStorage.getItem(STORAGE_KEYS) || "[]");
+      } catch { savedKeys = []; }
+      selectedKeyId = localStorage.getItem(STORAGE_SELECTED);
+      if (!savedKeys.some(k => k.id === selectedKeyId)) {
+        selectedKeyId = savedKeys.length ? savedKeys[0].id : null;
+      }
+      renderHome();
+    }
+
+    function persistStorage() {
+      localStorage.setItem(STORAGE_KEYS, JSON.stringify(savedKeys));
+      if (selectedKeyId) localStorage.setItem(STORAGE_SELECTED, selectedKeyId);
+      else localStorage.removeItem(STORAGE_SELECTED);
+    }
+
+    function getActiveKey() {
+      return savedKeys.find(k => k.id === selectedKeyId) || null;
+    }
+
+    function renderHome() {
+      slotCounter.textContent = `${savedKeys.length} / ${MAX_KEYS} Anahtar`;
+      addKeyBtn.disabled = savedKeys.length >= MAX_KEYS;
+
+      const active = getActiveKey();
+      startLiveBtn.disabled = !active;
+      startLiveBtn.textContent = active
+        ? `Canlı Değerlendirmeye Başla (${active.name})`
+        : "Önce Cevap Anahtarı Seçin";
+
+      if (!savedKeys.length) {
+        keyList.innerHTML = `<div class="empty-state">
+          Henüz cevap anahtarı eklenmedi.<br/>
+          En fazla 6 cevap anahtarı kaydedebilir, seçtiğiniz anahtarla kayıt yapmadan canlı değerlendirme yapabilirsiniz.
+        </div>`;
+        return;
+      }
+
+      keyList.innerHTML = "";
+      savedKeys.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "key-card" + (item.id === selectedKeyId ? " selected" : "");
+        const dirText = item.template.orientation === "row_based" ? "Satır bazlı" : "Sütun bazlı";
+        card.innerHTML = `
+          <div class="key-meta">
+            <div class="key-name">${escapeHtml(item.name)}</div>
+            <div class="key-sub">${item.template.total_questions} soru • ${item.template.options_per_question} şık • ${dirText}</div>
+          </div>
+          <button class="icon-btn" title="Sil">✕</button>
+        `;
+        card.addEventListener("click", (e) => {
+          if (e.target.closest(".icon-btn")) return;
+          selectedKeyId = item.id;
+          persistStorage();
+          renderHome();
+        });
+        card.querySelector(".icon-btn").addEventListener("click", () => {
+          savedKeys = savedKeys.filter(k => k.id !== item.id);
+          if (selectedKeyId === item.id) {
+            selectedKeyId = savedKeys.length ? savedKeys[0].id : null;
+          }
+          persistStorage();
+          renderHome();
+        });
+        keyList.appendChild(card);
+      });
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    addKeyBtn.addEventListener("click", () => {
+      if (savedKeys.length >= MAX_KEYS) {
+        showToast("En fazla 6 cevap anahtarı kaydedilebilir.");
+        return;
+      }
+      keyFileInput.value = "";
+      keyFileInput.click();
+    });
+
+    keyFileInput.addEventListener("change", async () => {
+      const file = keyFileInput.files && keyFileInput.files[0];
+      if (!file) return;
+
+      const defaultName = `Cevap Anahtarı ${savedKeys.length + 1}`;
+      const name = (prompt("Cevap anahtarı adı:", defaultName) || "").trim();
+      if (!name) return;
+
+      addKeyBtn.disabled = true;
+      addKeyBtn.textContent = "Şablon çıkarılıyor...";
+
+      try {
+        const fd = new FormData();
+        fd.append("file", file, file.name);
+        const resp = await fetch("/api/extract-answer-key", { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "Cevap anahtarı okunamadı.");
+
+        const newItem = {
+          id: String(Date.now()),
+          name,
+          template: data,
+        };
+        savedKeys.push(newItem);
+        selectedKeyId = newItem.id;
+        persistStorage();
+        renderHome();
+        showToast(`"${name}" kaydedildi (${data.total_questions} soru).`);
+      } catch (err) {
+        showToast("Hata: " + err.message);
+      } finally {
+        addKeyBtn.textContent = "+ Cevap Anahtarı Yükle";
+        renderHome();
+      }
+    });
+
+    function populateLiveSelect() {
+      liveKeySelect.innerHTML = "";
+      savedKeys.forEach(k => {
+        const opt = document.createElement("option");
+        opt.value = k.id;
+        opt.textContent = k.name;
+        if (k.id === selectedKeyId) opt.selected = true;
+        liveKeySelect.appendChild(opt);
+      });
+    }
+
+    liveKeySelect.addEventListener("change", () => {
+      selectedKeyId = liveKeySelect.value;
+      persistStorage();
+      clearResultAndResume();
+    });
+
+    async function openLiveCamera() {
+      populateLiveSelect();
+      homeScreen.classList.remove("active");
+      liveScreen.classList.add("active");
+      clearResultAndResume();
+      camStatus.textContent = "Kamera açılıyor...";
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: false,
+        });
+        cameraVideo.srcObject = mediaStream;
+        await cameraVideo.play();
+        camStatus.textContent = "Optik formu çerçeve içine getirin — otomatik okunuyor (kayıt yapılmaz)";
+        scanTimer = setInterval(captureAndGradeFrame, 750);
+      } catch (err) {
+        camStatus.textContent = "Kamera açılamadı (HTTPS gereklidir): " + err.message;
+      }
+    }
+
+    function stopLiveCamera() {
+      clearInterval(scanTimer);
+      scanTimer = null;
+      isAnalyzing = false;
+      clearResultAndResume();
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      cameraVideo.srcObject = null;
+      liveScreen.classList.remove("active");
+      homeScreen.classList.add("active");
+      renderHome();
+    }
+
+    function clearResultAndResume() {
+      // Bellekteki sonuç görselini tamamen temizle (diske asla kaydedilmez)
+      isResultLocked = false;
+      resultImg.removeAttribute("src");
+      resultOverlay.classList.remove("visible");
+      guideFrame.style.display = "block";
+      camStatus.style.display = "block";
+    }
+
+    async function captureAndGradeFrame() {
+      if (isResultLocked || isAnalyzing || !cameraVideo.videoWidth) return;
+      const active = getActiveKey();
+      if (!active) return;
+
+      isAnalyzing = true;
+      try {
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        const maxDim = 1440;
+        const scale = Math.min(1, maxDim / Math.max(vw, vh));
+        captureCanvas.width = Math.round(vw * scale);
+        captureCanvas.height = Math.round(vh * scale);
+        const ctx = captureCanvas.getContext("2d");
+        ctx.drawImage(cameraVideo, 0, 0, captureCanvas.width, captureCanvas.height);
+
+        const blob = await new Promise(resolve =>
+          captureCanvas.toBlob(resolve, "image/jpeg", 0.85)
+        );
+        if (!blob) return;
+
+        const fd = new FormData();
+        fd.append("file", blob, "frame.jpg");
+        fd.append("answer_key_json", JSON.stringify(active.template));
+        fd.append("wrong_penalty", "0.0");
+
+        const resp = await fetch("/api/grade-frame", { method: "POST", body: fd });
+        if (!resp.ok) return;
+        const data = await resp.json();
+
+        if (data.detected && data.summary) {
+          isResultLocked = true;
+          document.getElementById("stCorrect").textContent = data.summary.correct;
+          document.getElementById("stWrong").textContent = data.summary.wrong;
+          document.getElementById("stBlank").textContent = data.summary.blank;
+          document.getElementById("stMulti").textContent = data.summary.invalid_multiple;
+          document.getElementById("stScore").textContent = "%" + Math.round(data.summary.score_percent);
+
+          if (data.annotated_image_base64) {
+            resultImg.src = "data:image/jpeg;base64," + data.annotated_image_base64;
+          }
+          guideFrame.style.display = "none";
+          camStatus.style.display = "none";
+          resultOverlay.classList.add("visible");
+        } else if (data.reason) {
+          camStatus.textContent = data.reason;
+        }
+      } catch (err) {
+        camStatus.textContent = "Sunucu bağlantı hatası: " + err.message;
+      } finally {
+        isAnalyzing = false;
+      }
+    }
+
+    startLiveBtn.addEventListener("click", openLiveCamera);
+    backBtn.addEventListener("click", stopLiveCamera);
+    nextStudentBtn.addEventListener("click", clearResultAndResume);
+
+    loadStorage();
+  </script>
+</body>
+</html>

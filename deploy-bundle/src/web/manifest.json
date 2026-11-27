@@ -1,0 +1,9 @@
+{
+  "name": "Optik Okuyucu",
+  "short_name": "Optik Okuyucu",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1d4ed8",
+  "orientation": "portrait"
+}
